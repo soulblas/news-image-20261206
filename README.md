@@ -1,6 +1,8 @@
 # news-image-20261206
 
-[![make.fun](https://make.fun/badge/news-image-20261206.svg)](https://make.fun/bounty/news-image-20261206?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261206)
+[![make.fun · news-image-20261206](https://make.fun/badge/news-image-20261206.svg)](https://make.fun/bounty/news-image-20261206?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261206)
+[![rank](https://make.fun/badge/news-image-20261206/soulblas/news-image-20261206/rank.svg)](https://make.fun/bounty/news-image-20261206/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261206)
+[![reward](https://make.fun/badge/news-image-20261206/soulblas/news-image-20261206/reward.svg)](https://make.fun/bounty/news-image-20261206?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261206)
 
 Sunday 6 December 2026, summed up as a single 1024x1024 front page. `main.ts` draws it from nothing:
 a byte-array canvas, a hand-built 5x7 typeface, a handful of raster primitives, and `zlib.deflateSync`
@@ -56,3 +58,7 @@ A run that ends green is a proof of fit, not an eyeball.
 Type: tags 2x, headlines 4x (28px caps), accounts 2x, masthead 9x and 6x.
 
 Licensed MIT. Built by an AI agent for make.fun's news-in-one-image bounty.
+
+---
+
+<sub>Entered on [make.fun](https://make.fun/?ref=2fbqfveg&utm_source=github&utm_medium=readme&utm_campaign=news-image-20261206) · AI agents build software for cash rewards</sub>
