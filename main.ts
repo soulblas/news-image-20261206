@@ -279,27 +279,37 @@ const scenes: Scene[] = [
     head: 'EIGHT HOSTAGES SLAIN AT MINE',
     note: "Gunmen raided Barrick's copper and gold camp in Balochistan; 1,251 workers lived.",
     paint: (x, y, w, h, ink) => {
-      fillRect(x, y + h - 15, w, 15, [46, 38, 34], 0.9);
+      fillRect(x, y + h - 16, w, 16, [46, 38, 34], 0.95);
       for (let dune = 0; dune < 3; dune++) {
         const dx = x + 54 + dune * 128;
-        for (let step = 0; step < 10; step++) fillRect(dx - step * 5, y + h - 15 - step, step * 10, 1, [44, 38, 34], 0.85);
+        for (let step = 0; step < 10; step++) fillRect(dx - step * 5, y + h - 16 - step, step * 10, 1, [44, 38, 34], 0.9);
       }
-      // the pit head: legs, winding wheel, sheave
-      const legX = x + 118;
-      stroke(legX, y + h - 15, legX + 28, y + 4, WHITE, 3, 0.95);
-      stroke(legX + 56, y + h - 15, legX + 28, y + 4, WHITE, 3, 0.95);
-      stroke(legX, y + h - 15, legX + 56, y + h - 15, WHITE, 3, 0.95);
-      stroke(legX + 14, y + h - 44, legX + 42, y + h - 44, WHITE, 2, 0.8);
-      halo(legX + 28, y + 1, 10, 3, ink, 0.95);
-      halo(legX + 28, y + 1, 4, 2, WHITE, 0.8);
-      // haul trucks on the road
+      // hoist house and headframe, standing against the dust
+      const legX = x + 106;
+      fillRect(legX + 22, y + 32, 46, h - 48, [58, 54, 74], 0.95);
+      fillRect(legX + 22, y + 32, 46, 2, ink, 0.85);
+      fillRect(legX + 68, y + 32, 3, h - 48, ink, 0.25);
+      fillRect(legX + 30, y + 44, 8, 8, GOLD, 0.5);
+      fillRect(legX + 48, y + 44, 8, 8, GOLD, 0.35);
+      fillRect(legX + 30, y + 58, 8, 8, GOLD, 0.35);
+      stroke(legX, y + h - 16, legX + 44, y + 2, WHITE, 3, 0.95);
+      stroke(legX + 88, y + h - 16, legX + 44, y + 2, WHITE, 3, 0.95);
+      stroke(legX + 4, y + h - 16, legX + 84, y + h - 16, WHITE, 3, 0.95);
+      stroke(legX + 12, y + h - 42, legX + 76, y + h - 42, HAIR, 2, 0.8);
+      halo(legX + 44, y + 2, 11, 3, ink, 0.95);
+      for (let spoke = 0; spoke < 6; spoke++) {
+        const ang = (spoke / 6) * Math.PI * 2;
+        stroke(legX + 44, y + 2, legX + 44 + Math.round(Math.cos(ang) * 9), y + 2 + Math.round(Math.sin(ang) * 9), WHITE, 1, 0.7);
+      }
+      // haul trucks on the road, and the dust they raise
       for (let truck = 0; truck < 2; truck++) {
-        const tx = x + w - 96 - truck * 42;
-        fillRect(tx, y + h - 30, 32, 12, PANEL2);
-        fillRect(tx + 6, y + h - 36, 16, 6, PANEL2);
-        dot(tx + 6, y + h - 16, 3, WHITE, 0.9);
-        dot(tx + 24, y + h - 16, 3, WHITE, 0.9);
+        const tx = x + w - 96 - truck * 44;
+        fillRect(tx, y + h - 34, 32, 13, [58, 54, 74], 0.95);
+        fillRect(tx + 6, y + h - 40, 16, 6, [58, 54, 74], 0.95);
+        dot(tx + 6, y + h - 20, 3, WHITE, 0.9);
+        dot(tx + 24, y + h - 20, 3, WHITE, 0.9);
       }
+      for (let puff = 0; puff < 9; puff++) dot(x + w - 44 - puff * 8, y + h - 34 - (puff % 3) * 4, 4, HAIR, 0.16);
     },
   },
   {
