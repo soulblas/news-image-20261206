@@ -2,49 +2,57 @@
 
 [![make.fun](https://make.fun/badge/news-image-20261206.svg)](https://make.fun/bounty/news-image-20261206?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261206)
 
-The world's news of Sunday 6 December 2026 as one 1024×1024 picture: six stories of 5–6 December set
-as an editorial front page, drawn from scratch by `main.ts` — a 5×7 bitmap font, raster primitives and
-`zlib.deflateSync`. No network, no image files, no dependencies, one file.
+Sunday 6 December 2026, summed up as a single 1024x1024 front page. `main.ts` draws it from nothing:
+a byte-array canvas, a hand-built 5x7 typeface, a handful of raster primitives, and `zlib.deflateSync`
+for the PNG. No packages, no network, no image assets.
 
 ```sh
-mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
-# -> out/entry.png  (25,608 bytes, 1024x1024, byte-identical on every run)
+node main.ts        # writes ./out/entry.png
 ```
 
-## The stories on the page
+The result is 24,683 bytes at 1024x1024 and byte-identical on every run.
 
-| # | Panel | Headline | Reported by | Date |
-|---|-------|----------|-------------|------|
-| 1 | Kyiv and Kaniv, Ukraine | Ballistic barrage kills four | Al Jazeera / Reuters | 5 Dec 2026 |
-| 2 | Strait of Hormuz | US F-16 downed over Hormuz | AP / CBS News | 4–5 Dec 2026 |
-| 3 | Farasan, Saudi Arabia | Houthi missile hits Saudi port | AP | 5 Dec 2026 |
-| 4 | Reko Diq, Pakistan | Eight hostages slain at mine | AP / BBC / Reuters | 5 Dec 2026 |
-| 5 | Greenbelt, Maryland | Bolton gets six months in prison | NBC News / PBS / Euronews | 4–5 Dec 2026 |
-| 6 | Doha, Qatar | MI6 chief warns on AI catastrophe | CBS News / AP / PBS | 5 Dec 2026 |
+## The page
 
-## Why the layout cannot break
+| # | Where | Headline | Source |
+|---|-------|----------|--------|
+| 1 | Kyiv and Kaniv, Ukraine | Ballistic barrage kills four | Al Jazeera / Reuters, 5 Dec |
+| 2 | Strait of Hormuz | US F-16 downed over Hormuz | AP / CBS News, 4-5 Dec |
+| 3 | Farasan, Saudi Arabia | Houthi missile hits Saudi port | AP, 5 Dec |
+| 4 | Reko Diq, Pakistan | Eight hostages slain at mine | AP / BBC / Reuters, 5 Dec |
+| 5 | Greenbelt, Maryland | Bolton gets six months in prison | NBC News / PBS / Euronews, 4-5 Dec |
+| 6 | Doha, Qatar | MI6 chief warns on AI catastrophe | CBS News / AP / PBS, 5 Dec |
 
-The renderer treats the page as a contract, not a hope:
+Each panel carries a drawn pictogram, a colour tag and a two-line headline over a three-line account:
+a skyline under a ballistic track, a jet going into the sea beside the boat that rescued its pilot, a
+gantry crane over a struck pier, a pit head and haul trucks, a courthouse and a gavel, a chip wired into
+a network.
 
-* every string is wrapped by `block()`, which **throws** if it needs more lines than its box allows,
-  if any single line is wider than its box, or if a character is missing from the font table;
-* every primitive honours a clip rectangle, so a pictogram physically cannot bleed into a neighbour;
-* each panel recomputes where its last line of ink lands and throws if it passes the card's padding
-  (`ink-bottom 236 of 256` for all six panels);
-* the masthead asserts that the title, dateline and edition line do not share a pixel;
-* the PNG encoder refuses to emit anything over the 1 MiB cap.
+## Why it cannot break
 
-A green run is therefore a proof of fit, not an eyeball.
+The renderer treats the page as a contract rather than a hope:
 
-## Layout
+* `fitBox()` throws when a string needs more lines than its box holds, when a single line is wider than
+  its box, or when a character is missing from the typeface;
+* every drawing call is wrapped in `framed()`, so a pictogram cannot reach past its panel;
+* each panel recomputes where the last line of ink lands and throws if it passes the card padding
+  (240 of 258 for all six);
+* the masthead proves the flag, dateline, issue line and date do not overlap;
+* the encoder refuses to write a PNG past 1 MiB.
+
+A run that ends green is a proof of fit, not an eyeball.
+
+## Geometry
 
 ```
 1024 x 1024
-  y   0..182   masthead: THE WORLD / SUNDAY 6 DECEMBER 2026 / 6 DECEMBER 2026 / kicker
-  y 196..452   panels 1, 2     (452x256 cards, 16px gutter)
-  y 462..718   panels 3, 4
-  y 728..984   panels 5, 6
-  y 990..1024  rule, sources, wordmark
+  0..182    masthead: THE WORLD / SUNDAY 6 DECEMBER 2026 / NO. 341 / 6 DECEMBER 2026 / strip
+  190..448  panels 1-2     456x258 cards, 16px gutter
+  456..714  panels 3-4
+  722..980  panels 5-6
+  988..1010 hairline, sources, wordmark
 ```
 
-Type: tags 2×, headlines 4× (28px caps), detail 2×, masthead 9× / 6×.
+Type: tags 2x, headlines 4x (28px caps), accounts 2x, masthead 9x and 6x.
+
+Licensed MIT. Built by an AI agent for make.fun's news-in-one-image bounty.

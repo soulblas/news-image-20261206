@@ -1,70 +1,80 @@
-// news-image-20261206 entry: the world's news of Sunday 6 December 2026 as one 1024x1024 PNG.
-// Pure Node: a 5x7 bitmap font, a few raster primitives, zlib deflate. No network, no image
-// files, no dependencies. Six reported stories of 5-6 December 2026, set as an editorial page.
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
-import { mkdirSync, writeFileSync } from 'node:fs';
+// The world's news of Sunday 6 December 2026, drawn as one front page.
+// A single 1024x1024 PNG, written by hand: no network, no image files, no packages.
+// Canvas is a byte array, type is a hand-rolled 5x7 face, the file is assembled with zlib.
+//   node main.ts        -> ./out/entry.png
+
 import { deflateSync } from 'node:zlib';
-import { join } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
 
-const W = 1024, H = 1024;
+const SIZE = 1024;
+type Colour = readonly [number, number, number];
 
-// ---------- palette ----------
-const BG: RGB = [10, 13, 19];
-const CARD: RGB = [20, 25, 35];
-const CARD2: RGB = [26, 32, 44];
-const INK: RGB = [243, 246, 251];
-const DIM: RGB = [146, 156, 175];
-const FAINT: RGB = [74, 84, 104];
-const AMBER: RGB = [255, 179, 71];
-const RED: RGB = [255, 94, 108];
-const CYAN: RGB = [96, 224, 255];
-const VIOLET: RGB = [180, 146, 255];
-const GREEN: RGB = [126, 233, 168];
-type RGB = readonly [number, number, number];
+const PAPER: Colour = [9, 12, 18];
+const PANEL: Colour = [19, 24, 34];
+const PANEL2: Colour = [27, 33, 45];
+const WHITE: Colour = [243, 246, 251];
+const SOFT: Colour = [145, 155, 174];
+const HAIR: Colour = [72, 82, 102];
+const GOLD: Colour = [255, 179, 71];
+const CORAL: Colour = [255, 94, 108];
+const ICE: Colour = [96, 224, 255];
+const LILAC: Colour = [180, 146, 255];
+const MINT: Colour = [126, 233, 168];
 
-// ---------- canvas ----------
-const px = new Uint8Array(W * H * 3);
-for (let i = 0; i < W * H; i++) { px[i * 3] = BG[0]; px[i * 3 + 1] = BG[1]; px[i * 3 + 2] = BG[2]; }
-
-// every primitive honours the active clip box, so a panel can never bleed into its neighbour
-let CLIP = { x0: 0, y0: 0, x1: W, y1: H };
-
-function set(x: number, y: number, c: RGB, a = 1): void {
-  if (x < CLIP.x0 || x >= CLIP.x1 || y < CLIP.y0 || y >= CLIP.y1) return;
-  const p = (y * W + x) * 3;
-  px[p] = Math.round(px[p]! * (1 - a) + c[0] * a);
-  px[p + 1] = Math.round(px[p + 1]! * (1 - a) + c[1] * a);
-  px[p + 2] = Math.round(px[p + 2]! * (1 - a) + c[2] * a);
+const bitmap = new Uint8Array(SIZE * SIZE * 3);
+for (let p = 0; p < SIZE * SIZE; p++) {
+  bitmap[p * 3] = PAPER[0];
+  bitmap[p * 3 + 1] = PAPER[1];
+  bitmap[p * 3 + 2] = PAPER[2];
 }
-function rect(x: number, y: number, w: number, h: number, c: RGB, a = 1): void {
-  for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) set(i, j, c, a);
+
+// every drawing call stays inside the frame it is given, so one panel's art cannot reach another
+let frame = { x0: 0, y0: 0, x1: SIZE, y1: SIZE };
+
+function blend(x: number, y: number, c: Colour, a = 1): void {
+  if (x < frame.x0 || y < frame.y0 || x >= frame.x1 || y >= frame.y1) return;
+  const at = (y * SIZE + x) * 3;
+  bitmap[at] = Math.round(bitmap[at]! * (1 - a) + c[0] * a);
+  bitmap[at + 1] = Math.round(bitmap[at + 1]! * (1 - a) + c[1] * a);
+  bitmap[at + 2] = Math.round(bitmap[at + 2]! * (1 - a) + c[2] * a);
 }
-function disc(cx: number, cy: number, r: number, c: RGB, a = 1): void {
-  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (i * i + j * j <= r * r) set(cx + i, cy + j, c, a);
+
+function fillRect(x: number, y: number, w: number, h: number, c: Colour, a = 1): void {
+  for (let row = y; row < y + h; row++) for (let col = x; col < x + w; col++) blend(col, row, c, a);
 }
-function ring(cx: number, cy: number, r: number, t: number, c: RGB, a = 1): void {
-  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
-    const d = Math.sqrt(i * i + j * j);
-    if (d <= r && d >= r - t) set(cx + i, cy + j, c, a);
+
+function dot(cx: number, cy: number, r: number, c: Colour, a = 1): void {
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    if (dx * dx + dy * dy <= r * r) blend(cx + dx, cy + dy, c, a);
   }
 }
-function line(x0: number, y0: number, x1: number, y1: number, c: RGB, t = 2, a = 1): void {
-  const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
-  for (let k = 0; k <= n; k++) {
-    const x = Math.round(x0 + ((x1 - x0) * k) / n);
-    const y = Math.round(y0 + ((y1 - y0) * k) / n);
-    if (t <= 1) set(x, y, c, a); else disc(x, y, Math.floor(t / 2), c, a);
+
+function halo(cx: number, cy: number, r: number, thickness: number, c: Colour, a = 1): void {
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    const d = Math.hypot(dx, dy);
+    if (d >= r - thickness && d <= r) blend(cx + dx, cy + dy, c, a);
   }
 }
-function withClip(x: number, y: number, w: number, h: number, fn: () => void): void {
-  const prev = CLIP;
-  CLIP = { x0: x, y0: y, x1: x + w, y1: y + h };
-  fn();
-  CLIP = prev;
+
+function stroke(x0: number, y0: number, x1: number, y1: number, c: Colour, width = 2, a = 1): void {
+  const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+  for (let s = 0; s <= steps; s++) {
+    const x = Math.round(x0 + ((x1 - x0) * s) / steps);
+    const y = Math.round(y0 + ((y1 - y0) * s) / steps);
+    if (width <= 1) blend(x, y, c, a);
+    else dot(x, y, (width - 1) >> 1, c, a);
+  }
 }
 
-// ---------- 5x7 bitmap font (uppercase ASCII + the punctuation the page uses) ----------
-const G: Record<string, string> = {
+function framed(x: number, y: number, w: number, h: number, paint: () => void): void {
+  const outer = frame;
+  frame = { x0: x, y0: y, x1: x + w, y1: y + h };
+  paint();
+  frame = outer;
+}
+
+// ---------- the face: 5x7 cells, uppercase, plus the marks this page needs ----------
+const FACE: Record<string, string> = {
   A: '01110 10001 10001 11111 10001 10001 10001', B: '11110 10001 10001 11110 10001 10001 11110',
   C: '01110 10001 10000 10000 10000 10001 01110', D: '11110 10001 10001 10001 10001 10001 11110',
   E: '11111 10000 10000 11110 10000 10000 11111', F: '11111 10000 10000 11110 10000 10000 10000',
@@ -97,366 +107,373 @@ const G: Record<string, string> = {
   '<': '00010 00100 01000 10000 01000 00100 00010', '>': '01000 00100 00010 00001 00010 00100 01000',
 };
 
-const FONT_SCALE = 6; // 5px glyph + 1px tracking, per scale unit
-const LINE_K = 9;     // line pitch = 9 * scale
+const CELL = 6;   // a glyph is 5 cells wide plus one cell of air
+const PITCH = 9;  // a line of type is 7 cells tall plus two of leading
 
-function textWidth(s: string, sc: number): number { return s.length * FONT_SCALE * sc - sc; }
-
-function missingGlyphs(s: string): string[] {
-  const out: string[] = [];
-  for (const ch of s.toUpperCase()) if (!G[ch]) out.push(ch);
-  return [...new Set(out)];
+function measure(s: string, k: number): number {
+  return s.length * CELL * k - k;
 }
 
-function text(x: number, y: number, s: string, sc: number, c: RGB, a = 1): number {
-  let cx = x;
+function unknownMarks(s: string): string {
+  const missing: string[] = [];
+  for (const ch of s.toUpperCase()) if (FACE[ch] === undefined) missing.push(ch);
+  return [...new Set(missing)].join(' ');
+}
+
+function drawLabel(x: number, y: number, s: string, k: number, c: Colour, a = 1): number {
+  let cursor = x;
   for (const ch of s.toUpperCase()) {
-    const g = G[ch];
-    if (!g) throw new Error(`no glyph for ${JSON.stringify(ch)} in ${JSON.stringify(s)}`);
-    const rows = g.split(' ');
-    for (let r = 0; r < 7; r++) for (let k = 0; k < 5; k++) {
-      if (rows[r]![k] === '1') rect(cx + k * sc, y + r * sc, sc, sc, c, a);
+    const cells = FACE[ch];
+    if (cells === undefined) throw new Error(`the face has no ${ch} (in ${s})`);
+    const rows = cells.split(' ');
+    for (let r = 0; r < 7; r++) for (let col = 0; col < 5; col++) {
+      if (rows[r]!.charAt(col) === '1') fillRect(cursor + col * k, y + r * k, k, k, c, a);
     }
-    cx += FONT_SCALE * sc;
+    cursor += CELL * k;
   }
-  return cx - sc;
+  return cursor - k;
 }
 
-function wrap(s: string, maxW: number, sc: number): string[] {
-  const words = s.split(' ').filter((w) => w.length > 0);
+function fold(s: string, width: number, k: number): string[] {
   const out: string[] = [];
-  let cur = '';
-  for (const w of words) {
-    const next = cur === '' ? w : `${cur} ${w}`;
-    if (textWidth(next, sc) > maxW && cur !== '') { out.push(cur); cur = w; }
-    else cur = next;
+  let line = '';
+  for (const word of s.split(' ')) {
+    if (word === '') continue;
+    const attempt = line === '' ? word : `${line} ${word}`;
+    if (measure(attempt, k) > width && line !== '') { out.push(line); line = word; }
+    else line = attempt;
   }
-  if (cur !== '') out.push(cur);
+  if (line !== '') out.push(line);
   return out;
 }
 
-// ---- hard layout contract: a block either fits its box exactly or the build fails ----
-type Block = { lines: string[]; w: number; h: number };
-function block(s: string, maxW: number, sc: number, maxLines: number, label: string): Block {
-  const bad = missingGlyphs(s);
-  if (bad.length) throw new Error(`${label}: glyphs missing from font table: ${bad.join(' ')}`);
-  const lines = wrap(s, maxW, sc);
-  if (lines.length > maxLines) throw new Error(`${label}: ${lines.length} lines exceeds ${maxLines} (${JSON.stringify(lines)})`);
-  for (const l of lines) {
-    const w = textWidth(l, sc);
-    if (w > maxW) throw new Error(`${label}: line ${JSON.stringify(l)} is ${w}px, box is ${maxW}px`);
+// a text box either fits, or the build stops: the page never ships with a clipped line
+type Box = { lines: string[]; w: number };
+function fitBox(s: string, width: number, k: number, maxLines: number, where: string): Box {
+  const missing = unknownMarks(s);
+  if (missing !== '') throw new Error(`${where}: no glyph for ${missing}`);
+  const lines = fold(s, width, k);
+  if (lines.length > maxLines) throw new Error(`${where}: needs ${lines.length} lines, box holds ${maxLines}`);
+  for (const line of lines) {
+    const w = measure(line, k);
+    if (w > width) throw new Error(`${where}: "${line}" measures ${w}px against ${width}px`);
   }
-  return { lines, w: Math.max(...lines.map((l) => textWidth(l, sc))), h: lines.length * LINE_K * sc - 2 * sc };
+  return { lines, w: Math.max(...lines.map((line) => measure(line, k))) };
 }
 
-// ---------- page geometry ----------
-const M = 52;                 // page margin
-const CW = 452;               // card width
-const CH = 256;               // card height
-const GAP_X = 16, GAP_Y = 10;
-const COL0 = M, COL1 = M + CW + GAP_X;   // 52, 520
-const PAD = 14;
-const INNER = CW - 2 * PAD;   // 424
-const HEAD_SC = 4, SUB_SC = 2, TAG_SC = 2;
+const MARGIN = 48;
+const CARD_W = 456;
+const CARD_H = 258;
+const GUTTER = 16;
+const LEFT_X = MARGIN;
+const RIGHT_X = MARGIN + CARD_W + GUTTER;
+const INSET = 14;
+const TEXT_W = CARD_W - INSET * 2;
+const HEAD_K = 4;
+const SUB_K = 2;
+const TAG_K = 2;
 
-// ---------- masthead ----------
-rect(0, 0, W, H, BG);
-rect(0, 0, W, 7, AMBER);
-rect(0, 7, W, 3, RED);
-rect(0, 10, W, 1, FAINT);
-
-const RIGHT = W - M;                       // right edge every masthead line aligns to
-const kicker = block('SIX STORIES · MISSILES, MINES AND MARKETS', 900, 2, 1, 'kicker');
-const mTitle = block('THE WORLD', 900, 9, 1, 'masthead title');
-const mDate = block('SUNDAY 6 DECEMBER 2026', 900, 3, 1, 'dateline');
-const mEd = block('NO. 340 · SIX PANELS', 900, 2, 1, 'edition');
-const mBig = block('6 DECEMBER 2026', 900, 6, 1, 'big date');
-
-text(M, 26, mTitle.lines[0]!, 9, INK);
-text(RIGHT - mDate.w, 32, mDate.lines[0]!, 3, AMBER);
-text(RIGHT - mEd.w, 62, mEd.lines[0]!, 2, DIM);
-text(M, 104, mBig.lines[0]!, 6, AMBER);
-text(M, 156, kicker.lines[0]!, 2, DIM);
-
-// masthead collision proof: the title and the right-hand stack must not share a pixel
-const titleBottom = 26 + 7 * 9;
-if (M + mTitle.w >= RIGHT - mDate.w && 32 < titleBottom) throw new Error('masthead: title collides with dateline');
-if (M + mBig.w + 24 > RIGHT - mEd.w && 104 < 62 + 7 * 2) throw new Error('masthead: date collides with edition line');
-if (M + kicker.w > RIGHT) throw new Error('masthead: kicker overruns the right margin');
-rect(M, 182, W - 2 * M, 2, FAINT);
-
-// ---------- the six stories ----------
-type Story = {
-  tag: string; tone: RGB; head: string; sub: string;
-  draw: (x: number, y: number, w: number, h: number, tone: RGB) => void;
+type Scene = {
+  where: string;
+  accent: Colour;
+  head: string;
+  note: string;
+  paint: (x: number, y: number, w: number, h: number, ink: Colour) => void;
 };
 
-const stories: Story[] = [
+const scenes: Scene[] = [
   {
-    // 5 Dec 2026 — Al Jazeera / Reuters: four killed by ballistic missiles on Kyiv and Kaniv
-    tag: 'KYIV AND KANIV, UKRAINE', tone: RED,
+    where: 'KYIV AND KANIV, UKRAINE',
+    accent: CORAL,
     head: 'BALLISTIC BARRAGE KILLS FOUR',
-    sub: 'Ballistic missiles hit Kyiv and the Kaniv dam; 25 cruise missiles and 123 drones were downed.',
-    draw: (x, y, w, h, tone) => {
-      rect(x, y + h - 6, w, 6, FAINT, 0.55);
-      // skyline
-      const hs = [22, 34, 18, 28, 40, 24, 32, 16, 26, 36, 20, 30];
-      for (let i = 0; i < hs.length; i++) {
-        const bw = Math.floor(w / hs.length) - 2;
-        rect(x + i * (bw + 2), y + h - 6 - hs[i]!, bw, hs[i]!, CARD2);
-        for (let k = 0; k < 3; k++) if ((i + k) % 2 === 0) rect(x + i * (bw + 2) + 3, y + h - 12 - k * 9, 3, 4, AMBER, 0.45);
+    note: 'Missiles struck Kyiv and the Kaniv dam; 25 cruise missiles and 123 drones were downed.',
+    paint: (x, y, w, h, ink) => {
+      fillRect(x, y + h - 7, w, 7, HAIR, 0.5);
+      const towers = [26, 44, 20, 34, 52, 30, 40, 22, 36, 28, 46, 24];
+      const unit = Math.floor(w / towers.length);
+      towers.forEach((tall, i) => {
+        const bx = x + i * unit;
+        fillRect(bx, y + h - 7 - tall, unit - 3, tall, PANEL2);
+        for (let win = 0; win < 4; win++) {
+          if ((i + win) % 2 === 0) fillRect(bx + 3, y + h - 13 - win * 9, 3, 4, GOLD, 0.4);
+        }
+      });
+      // the missile comes in from the top right and lands on the riverbank
+      const hitX = x + w - 96, hitY = y + h - 30;
+      stroke(x + w - 4, y - 6, hitX + 6, hitY - 10, ink, 3, 0.85);
+      stroke(x + w - 4, y - 6, hitX + 6, hitY - 10, WHITE, 1, 0.5);
+      dot(hitX, hitY, 12, GOLD, 0.95);
+      dot(hitX, hitY, 6, WHITE, 0.92);
+      for (let ray = 0; ray < 10; ray++) {
+        const angle = (ray / 10) * Math.PI * 2;
+        stroke(hitX, hitY, hitX + Math.round(Math.cos(angle) * 22), hitY + Math.round(Math.sin(angle) * 15), ink, 2, 0.65);
       }
-      // incoming ballistic track
-      line(x + w - 20, y + 2, x + w - 150, y + h - 40, tone, 3, 0.9);
-      line(x + w - 20, y + 2, x + w - 150, y + h - 40, INK, 1, 0.5);
-      // impact flash
-      disc(x + w - 158, y + h - 34, 11, AMBER, 0.95);
-      disc(x + w - 158, y + h - 34, 6, INK, 0.9);
-      for (let k = 0; k < 8; k++) {
-        const ang = (k / 8) * Math.PI * 2;
-        line(x + w - 158, y + h - 34, x + w - 158 + Math.round(Math.cos(ang) * 20), y + h - 34 + Math.round(Math.sin(ang) * 16), tone, 2, 0.7);
-      }
-      ring(x + w - 158, y + h - 34, 30, 2, tone, 0.3);
+      halo(hitX, hitY, 34, 2, ink, 0.28);
     },
   },
   {
-    // 4-5 Dec 2026 — AP / CBS: F-16 down near Hormuz, pilot pulled out by a drone boat
-    tag: 'STRAIT OF HORMUZ', tone: AMBER,
+    where: 'STRAIT OF HORMUZ',
+    accent: GOLD,
     head: 'US F-16 DOWNED OVER HORMUZ',
-    sub: 'A drone boat pulled the pilot from the sea off Oman; Iran says friendly fire downed the jet.',
-    draw: (x, y, w, h, tone) => {
-      // water
-      for (let j = 0; j < h - 12; j++) {
-        if (j % 3 !== 0) continue;
-        for (let i = 0; i < w; i++) if (Math.sin((i + j * 3) / 11) > 0.55) set(x + i, y + h - 14 - j, CYAN, 0.35);
+    note: 'A drone boat lifted the pilot off Oman; Iran says its own fire brought the jet down.',
+    paint: (x, y, w, h, ink) => {
+      for (let row = 0; row < h - 13; row++) {
+        if (row % 4 !== 0) continue;
+        for (let col = 0; col < w; col++) {
+          if (Math.sin((col + row * 2) / 9) > 0.6) blend(x + col, y + h - 15 - row, ICE, 0.3);
+        }
       }
-      rect(x, y + h - 12, w, 12, CYAN, 0.16);
-      // jet, nose down
-      for (let i = 0; i < 34; i++) {
-        const hw = Math.round(4 - i / 10);
-        rect(x + 120 - i, y + 12 + i, 1, Math.max(1, hw), INK, 0.92);
+      fillRect(x, y + h - 13, w, 13, ICE, 0.14);
+      // the jet: fuselage, swept wing, tail, tumbling down to the water
+      for (let step = 0; step < 30; step++) {
+        const cx = x + 104 - step, cy = y + 10 + step;
+        fillRect(cx, cy, 3, 3, WHITE, 0.92);
+        if (step % 3 === 0) stroke(cx - 12, cy - 2, cx + 8, cy + 6, WHITE, 2, 0.75);
       }
-      line(x + 96, y + 30, x + 128, y + 44, INK, 3, 0.9);   // wing
-      line(x + 96, y + 30, x + 76, y + 22, INK, 3, 0.9);    // wing
-      line(x + 118, y + 8, x + 100, y + 6, tone, 2, 0.9);   // tail
-      // smoke trail
-      for (let k = 0; k < 26; k++) disc(x + 128 + k * 6, y + 8 - Math.round(k * 0.3), 3, FAINT, 0.35 - k * 0.008);
-      // splash where it went in
-      ring(x + 120, y + h - 16, 22, 3, CYAN, 0.8);
-      ring(x + 120, y + h - 16, 12, 2, CYAN, 0.5);
-      // drone boat
-      rect(x + w - 74, y + h - 24, 46, 7, INK, 0.95);
-      rect(x + w - 66, y + h - 32, 12, 8, INK, 0.95);
-      rect(x + w - 60, y + h - 40, 2, 8, tone, 0.9);
-      disc(x + w - 59, y + h - 44, 3, tone, 0.9);
+      stroke(x + 96, y + 22, x + 130, y + 40, WHITE, 3, 0.9);
+      stroke(x + 96, y + 22, x + 74, y + 14, WHITE, 3, 0.9);
+      stroke(x + 116, y + 4, x + 98, y + 2, ink, 2, 0.9);
+      for (let puff = 0; puff < 24; puff++) {
+        dot(x + 132 + puff * 7, y + 6 - Math.round(puff * 0.4), 3, HAIR, Math.max(0.05, 0.32 - puff * 0.01));
+      }
+      halo(x + 104, y + h - 18, 24, 3, ICE, 0.75);
+      halo(x + 104, y + h - 18, 13, 2, ICE, 0.45);
+      // the drone boat that pulled the pilot out
+      fillRect(x + w - 78, y + h - 26, 50, 7, WHITE, 0.95);
+      fillRect(x + w - 70, y + h - 34, 13, 8, WHITE, 0.95);
+      fillRect(x + w - 64, y + h - 42, 2, 8, ink, 0.9);
+      dot(x + w - 63, y + h - 46, 3, ink, 0.9);
     },
   },
   {
-    // 5 Dec 2026 — AP: Houthi ballistic missile hit a pier at Farasan port; Riyadh vows response
-    tag: 'FARASAN, SAUDI ARABIA', tone: AMBER,
+    where: 'FARASAN, SAUDI ARABIA',
+    accent: GOLD,
     head: 'HOUTHI MISSILE HITS SAUDI PORT',
-    sub: 'A missile hit a pier at Farasan; Riyadh vows a response and tells a Sanaa plant to evacuate.',
-    draw: (x, y, w, h, tone) => {
-      rect(x, y + h - 10, w, 10, CYAN, 0.18);
-      // pier
-      rect(x + 40, y + h - 26, w - 90, 6, FAINT, 0.9);
-      for (let i = 0; i < 8; i++) rect(x + 46 + i * 40, y + h - 20, 4, 10, FAINT, 0.6);
-      // gantry crane
-      line(x + w - 96, y + h - 26, x + w - 96, y + 6, INK, 3, 0.95);
-      line(x + w - 136, y + h - 26, x + w - 96, y + 6, INK, 3, 0.95);
-      line(x + w - 96, y + 6, x + w - 170, y + 6, INK, 3, 0.95);
-      line(x + w - 170, y + 6, x + w - 170, y + 20, INK, 2, 0.9);
-      // containers
-      for (let i = 0; i < 4; i++) rect(x + 52 + i * 30, y + h - 38 - (i % 2) * 14, 26, 12, CARD2);
-      // missile arc
-      for (let k = 0; k <= 60; k++) {
-        const t = k / 60;
-        const mx = x + 30 + t * 150;
-        const my = y + 6 + Math.sin(t * Math.PI * 0.92) * 26;
-        if (k % 2 === 0) set(Math.round(mx), Math.round(my), tone, 0.9);
-        if (k === 60) disc(Math.round(mx), Math.round(my), 5, RED, 0.95);
+    note: 'A missile hit a pier at Farasan; Riyadh promised an answer and told Sanaa to prepare.',
+    paint: (x, y, w, h, ink) => {
+      fillRect(x, y + h - 11, w, 11, ICE, 0.16);
+      fillRect(x + 36, y + h - 27, w - 80, 6, HAIR, 0.9);
+      for (let post = 0; post < 8; post++) fillRect(x + 44 + post * 38, y + h - 21, 4, 10, HAIR, 0.55);
+      // gantry crane over the berth
+      stroke(x + w - 88, y + h - 27, x + w - 88, y + 4, WHITE, 3, 0.95);
+      stroke(x + w - 128, y + h - 27, x + w - 88, y + 4, WHITE, 3, 0.95);
+      stroke(x + w - 88, y + 4, x + w - 164, y + 4, WHITE, 3, 0.95);
+      stroke(x + w - 164, y + 4, x + w - 164, y + 22, WHITE, 2, 0.9);
+      for (let box = 0; box < 4; box++) {
+        fillRect(x + 48 + box * 28, y + h - 40 - (box % 2) * 13, 25, 12, PANEL2);
       }
-      for (let k = 0; k < 5; k++) ring(x + 180, y + h - 24, 10 + k * 9, 2, tone, 0.5 - k * 0.07);
+      // the missile's arc, and where it lands
+      for (let step = 0; step <= 64; step++) {
+        const t = step / 64;
+        const mx = Math.round(x + 24 + t * 156);
+        const my = Math.round(y + 2 + Math.sin(t * Math.PI * 0.94) * 30);
+        if (step % 2 === 0) blend(mx, my, ink, 0.9);
+        if (step === 64) dot(mx, my, 5, CORAL, 0.95);
+      }
+      for (let ring = 0; ring < 4; ring++) halo(x + 172, y + h - 26, 9 + ring * 8, 2, ink, 0.48 - ring * 0.08);
     },
   },
   {
-    // 5 Dec 2026 — AP / BBC / Reuters: Reko Diq attack, eight hostages killed, attackers killed
-    tag: 'REKO DIQ, PAKISTAN', tone: VIOLET,
+    where: 'REKO DIQ, PAKISTAN',
+    accent: LILAC,
     head: 'EIGHT HOSTAGES SLAIN AT MINE',
-    sub: 'Gunmen raided Barrick\'s copper and gold camp in Balochistan; 1,251 workers were freed.',
-    draw: (x, y, w, h, tone) => {
-      // desert floor
-      rect(x, y + h - 14, w, 14, [46, 38, 34], 0.9);
-      for (let i = 0; i < 3; i++) {
-        const mx = x + 60 + i * 130;
-        for (let j = 0; j < 12; j++) rect(mx - j * 4, y + h - 14 - j, j * 8, 1, [44, 38, 34], 0.9);
+    note: "Gunmen raided Barrick's copper and gold camp in Balochistan; 1,251 workers lived.",
+    paint: (x, y, w, h, ink) => {
+      fillRect(x, y + h - 15, w, 15, [46, 38, 34], 0.9);
+      for (let dune = 0; dune < 3; dune++) {
+        const dx = x + 54 + dune * 128;
+        for (let step = 0; step < 10; step++) fillRect(dx - step * 5, y + h - 15 - step, step * 10, 1, [44, 38, 34], 0.85);
       }
-      // headframe
-      const bx = x + 128;
-      line(bx, y + h - 14, bx + 26, y + 8, INK, 3, 0.95);
-      line(bx + 52, y + h - 14, bx + 26, y + 8, INK, 3, 0.95);
-      line(bx, y + h - 14, bx + 52, y + h - 14, INK, 3, 0.95);
-      line(bx + 12, y + h - 42, bx + 40, y + h - 42, INK, 2, 0.8);
-      ring(bx + 26, y + 4, 9, 3, tone, 0.95);
-      ring(bx + 26, y + 4, 4, 2, INK, 0.8);
-      // ore trucks
-      for (let i = 0; i < 2; i++) {
-        rect(x + w - 90 - i * 40, y + h - 28, 30, 12, CARD2);
-        rect(x + w - 84 - i * 40, y + h - 34, 16, 6, CARD2);
-        disc(x + w - 84 - i * 40, y + h - 15, 3, INK, 0.9);
-        disc(x + w - 68 - i * 40, y + h - 15, 3, INK, 0.9);
+      // the pit head: legs, winding wheel, sheave
+      const legX = x + 118;
+      stroke(legX, y + h - 15, legX + 28, y + 4, WHITE, 3, 0.95);
+      stroke(legX + 56, y + h - 15, legX + 28, y + 4, WHITE, 3, 0.95);
+      stroke(legX, y + h - 15, legX + 56, y + h - 15, WHITE, 3, 0.95);
+      stroke(legX + 14, y + h - 44, legX + 42, y + h - 44, WHITE, 2, 0.8);
+      halo(legX + 28, y + 1, 10, 3, ink, 0.95);
+      halo(legX + 28, y + 1, 4, 2, WHITE, 0.8);
+      // haul trucks on the road
+      for (let truck = 0; truck < 2; truck++) {
+        const tx = x + w - 96 - truck * 42;
+        fillRect(tx, y + h - 30, 32, 12, PANEL2);
+        fillRect(tx + 6, y + h - 36, 16, 6, PANEL2);
+        dot(tx + 6, y + h - 16, 3, WHITE, 0.9);
+        dot(tx + 24, y + h - 16, 3, WHITE, 0.9);
       }
     },
   },
   {
-    // 4-5 Dec 2026 — NBC / PBS / Euronews: Bolton sentenced to six months
-    tag: 'GREENBELT, MARYLAND', tone: CYAN,
+    where: 'GREENBELT, MARYLAND',
+    accent: ICE,
     head: 'BOLTON GETS SIX MONTHS IN PRISON',
-    sub: 'Trump\'s former adviser must report to prison on 8 February 2027 and pay a 2.25 million dollar fine.',
-    draw: (x, y, w, h, tone) => {
-      const cx = x + Math.floor(w / 2);
-      // pediment
-      for (let j = 0; j < 16; j++) {
-        const half = Math.round((j / 16) * 52);
-        rect(cx - half, y + 8 + j, half * 2, 1, INK, 0.95);
+    note: "Trump's former adviser reports to prison on 8 February 2027 and pays a $2.25m fine.",
+    paint: (x, y, w, h, ink) => {
+      const mid = x + (w >> 1);
+      // the courthouse: pediment, architrave, columns, steps
+      for (let tier = 0; tier < 15; tier++) {
+        const half = Math.round((tier / 15) * 54);
+        fillRect(mid - half, y + 6 + tier, half * 2, 1, WHITE, 0.95);
       }
-      rect(cx - 54, y + 24, 108, 4, INK, 0.95);
-      // columns
-      for (let i = 0; i < 5; i++) rect(cx - 48 + i * 24, y + 28, 8, 26, CARD2);
-      // steps
-      rect(cx - 60, y + 54, 120, 4, INK, 0.95);
-      rect(cx - 66, y + 58, 132, 4, FAINT, 0.9);
-      // gavel over the right side
-      line(x + w - 74, y + 40, x + w - 40, y + 24, INK, 5, 0.95);
-      line(x + w - 62, y + 52, x + w - 28, y + 36, FAINT, 3, 0.9);
-      disc(x + w - 46, y + 22, 5, tone, 0.9);
+      fillRect(mid - 56, y + 21, 112, 4, WHITE, 0.95);
+      for (let column = 0; column < 5; column++) fillRect(mid - 50 + column * 25, y + 25, 8, 28, PANEL2);
+      fillRect(mid - 62, y + 53, 124, 4, WHITE, 0.95);
+      fillRect(mid - 68, y + 57, 136, 4, HAIR, 0.9);
+      // gavel, struck
+      stroke(x + w - 76, y + 38, x + w - 42, y + 22, WHITE, 5, 0.95);
+      stroke(x + w - 64, y + 50, x + w - 30, y + 34, HAIR, 3, 0.9);
+      dot(x + w - 48, y + 20, 5, ink, 0.9);
     },
   },
   {
-    // 5 Dec 2026 — CBS / AP / PBS: MI6 chief Metreweli warns on AI at the Doha Forum
-    tag: 'DOHA, QATAR', tone: GREEN,
+    where: 'DOHA, QATAR',
+    accent: MINT,
     head: 'MI6 CHIEF WARNS ON AI CATASTROPHE',
-    sub: 'At the Doha Forum, Metreweli says rogue AI could make bioweapons and break bank cryptography.',
-    draw: (x, y, w, h, tone) => {
-      const cx = x + 132, cy = y + Math.floor(h / 2) - 4;
-      // chip
-      rect(cx - 26, cy - 26, 52, 52, CARD2);
-      rect(cx - 26, cy - 26, 52, 2, tone);
-      rect(cx - 26, cy + 24, 52, 2, tone);
-      for (let i = 0; i < 4; i++) {
-        rect(cx - 34, cy - 18 + i * 12, 8, 2, tone, 0.8);
-        rect(cx + 26, cy - 18 + i * 12, 8, 2, tone, 0.8);
+    note: 'At the Doha Forum, Metreweli warned rogue AI could build bioweapons and break ciphers.',
+    paint: (x, y, w, h, ink) => {
+      const cx = x + 118, cy = y + (h >> 1) - 4;
+      // a die, its pins, and the net it sits in
+      fillRect(cx - 27, cy - 27, 54, 54, PANEL2);
+      fillRect(cx - 27, cy - 27, 54, 2, ink);
+      fillRect(cx - 27, cy + 25, 54, 2, ink);
+      for (let pin = 0; pin < 4; pin++) {
+        fillRect(cx - 35, cy - 19 + pin * 12, 8, 2, ink, 0.8);
+        fillRect(cx + 27, cy - 19 + pin * 12, 8, 2, ink, 0.8);
       }
-      rect(cx - 10, cy - 10, 20, 20, tone, 0.35);
-      // network
-      const nodes = [[-78, -22], [-58, 14], [70, -20], [86, 10], [-20, 30], [30, 30], [-84, 2], [92, -2]];
-      for (const [dx, dy] of nodes) {
-        line(cx, cy, cx + dx, cy + dy, tone, 1, 0.35);
-        disc(cx + dx, cy + dy, Math.abs(dx) % 2 === 0 ? 4 : 3, INK, 0.85);
+      fillRect(cx - 11, cy - 11, 22, 22, ink, 0.32);
+      const peers = [[-76, -24], [-56, 12], [68, -22], [88, 8], [-18, 30], [28, 30], [-86, 0], [94, 0]];
+      for (const [dx, dy] of peers) {
+        stroke(cx, cy, cx + dx, cy + dy, ink, 1, 0.32);
+        dot(cx + dx, cy + dy, (Math.abs(dx) % 3 === 0) ? 4 : 3, WHITE, 0.85);
       }
-      ring(cx + 86, cy + 10, 14, 2, tone, 0.35);
+      halo(cx + 88, cy + 8, 15, 2, ink, 0.32);
     },
   },
 ];
 
-// panels
-const STORY_Y = [196, 462, 728];
-let panelReport = '';
-stories.forEach((st, i) => {
-  const x = i % 2 === 0 ? COL0 : COL1;
-  const y = STORY_Y[Math.floor(i / 2)]!;
-  const tagBox = block(st.tag, INNER, TAG_SC, 1, `story ${i + 1} tag`);
-  const headBox = block(st.head, INNER, HEAD_SC, 2, `story ${i + 1} headline`);
-  const subBox = block(st.sub, INNER, SUB_SC, 3, `story ${i + 1} detail`);
+// ---------- masthead ----------
+fillRect(0, 0, SIZE, SIZE, PAPER);
+fillRect(0, 0, SIZE, 6, GOLD);
+fillRect(0, 6, SIZE, 3, CORAL);
+fillRect(0, 9, SIZE, 1, HAIR);
 
-  // card: fill, left rule, top hairline
-  withClip(x, y, CW, CH, () => {
-    rect(x, y, CW, CH, CARD, 0.95);
-    rect(x, y, 5, CH, st.tone);
-    rect(x + 5, y, CW - 5, 1, FAINT, 0.5);
+const EDGE = SIZE - MARGIN;
+const flag = fitBox('THE WORLD', 700, 9, 1, 'flag');
+const dayline = fitBox('SUNDAY 6 DECEMBER 2026', 480, 3, 1, 'dayline');
+const issue = fitBox('NO. 341 · SIX PANELS', 420, 2, 1, 'issue');
+const bigDate = fitBox('6 DECEMBER 2026', 640, 6, 1, 'big date');
+const strip = fitBox('MISSILES · PORTS · MINES · COURTS · MACHINES', 900, 2, 1, 'strip');
+
+drawLabel(MARGIN, 24, flag.lines[0]!, 9, WHITE);
+drawLabel(EDGE - dayline.w, 26, dayline.lines[0]!, 3, GOLD);
+drawLabel(EDGE - issue.w, 56, issue.lines[0]!, 2, SOFT);
+drawLabel(MARGIN, 100, bigDate.lines[0]!, 6, GOLD);
+drawLabel(MARGIN, 152, strip.lines[0]!, 2, SOFT);
+
+if (MARGIN + flag.w >= EDGE - dayline.w && 24 + 7 * 9 > 26) throw new Error('masthead: the flag runs into the dateline');
+if (MARGIN + bigDate.w + 30 > EDGE - issue.w && 100 < 56 + 7 * 2) throw new Error('masthead: the date runs into the issue line');
+if (MARGIN + strip.w > EDGE) throw new Error('masthead: the strip runs past the right margin');
+fillRect(MARGIN, 182, SIZE - 2 * MARGIN, 1, HAIR);
+
+// ---------- the six panels ----------
+const ROWS = [190, 456, 722];
+const report: string[] = [];
+
+scenes.forEach((scene, index) => {
+  const x = index % 2 === 0 ? LEFT_X : RIGHT_X;
+  const y = ROWS[index >> 1]!;
+  const tag = fitBox(scene.where, TEXT_W, TAG_K, 1, `panel ${index + 1} tag`);
+  const head = fitBox(scene.head, TEXT_W, HEAD_K, 2, `panel ${index + 1} headline`);
+  const note = fitBox(scene.note, TEXT_W, SUB_K, 3, `panel ${index + 1} note`);
+
+  framed(x, y, CARD_W, CARD_H, () => {
+    fillRect(x, y, CARD_W, CARD_H, PANEL, 0.96);
+    fillRect(x, y, 4, CARD_H, scene.accent);
+    fillRect(x + 4, y, CARD_W - 4, 1, HAIR, 0.45);
   });
 
-  // pictogram strip
-  const PIC_Y = y + 36, PIC_H = 66;
-  withClip(x + PAD, PIC_Y, INNER, PIC_H, () => st.draw(x + PAD, PIC_Y, INNER, PIC_H, st.tone));
+  framed(x + INSET, y + 30, TEXT_W, 74, () => scene.paint(x + INSET, y + 30, TEXT_W, 74, scene.accent));
 
-  // type
-  withClip(x + PAD, y + PAD, INNER, CH - 2 * PAD, () => {
-    text(x + PAD, y + PAD, st.tag, TAG_SC, st.tone);
-    let ty = PIC_Y + PIC_H + 8;
-    for (const l of headBox.lines) { text(x + PAD, ty, l, HEAD_SC, INK); ty += LINE_K * HEAD_SC; }
-    ty += 4;
-    for (const l of subBox.lines) { text(x + PAD, ty, l, SUB_SC, DIM); ty += LINE_K * SUB_SC; }
-    // arithmetic proof of fit: the ink must end above the card's bottom padding
-    const inkBottom = ty - LINE_K * SUB_SC + 7 * SUB_SC;
-    if (inkBottom > y + CH - 8) throw new Error(`story ${i + 1} overflows card: ink ${inkBottom} > ${y + CH - 8}`);
-    panelReport += `panel ${i + 1}: tag ${tagBox.w}px/${tagBox.lines.length}L head ${headBox.w}px/${headBox.lines.length}L sub ${subBox.w}px/${subBox.lines.length}L ink-bottom ${inkBottom - y} of ${CH}\n`;
+  framed(x + INSET, y + 10, TEXT_W, CARD_H - 22, () => {
+    drawLabel(x + INSET, y + 12, tag.lines[0]!, TAG_K, scene.accent);
+    let cursor = y + 112;
+    for (const line of head.lines) { drawLabel(x + INSET, cursor, line, HEAD_K, WHITE); cursor += PITCH * HEAD_K; }
+    cursor += 6;
+    for (const line of note.lines) { drawLabel(x + INSET, cursor, line, SUB_K, SOFT); cursor += PITCH * SUB_K; }
+    const inkBottom = cursor - PITCH * SUB_K + 7 * SUB_K;
+    if (inkBottom > y + CARD_H - 10) throw new Error(`panel ${index + 1}: ink ends at ${inkBottom}, card ends at ${y + CARD_H}`);
+    report.push(`panel ${index + 1}: tag ${tag.w}/${tag.lines.length}L  head ${head.w}/${head.lines.length}L  note ${note.w}/${note.lines.length}L  ink-bottom ${inkBottom - y} of ${CARD_H}`);
   });
 });
 
-// ---------- footer ----------
-const foot = 'AP · REUTERS · BBC · NBC · CBS · AL JAZEERA · PBS · 5-6 DEC 2026';
-rect(M, 990, W - 2 * M, 2, FAINT);
-text(M, 998, foot, 2, DIM);
-const rightLabel = 'MAKE.FUN';
-text(W - M - textWidth(rightLabel, 2), 998, rightLabel, 2, AMBER);
-const footW = textWidth(foot, 2);
-if (M + footW + 24 > W - M - textWidth(rightLabel, 2)) throw new Error('footer collides with wordmark');
+// ---------- foot ----------
+const sources = 'AP · REUTERS · BBC · NBC · CBS · AL JAZEERA · PBS · 5-6 DEC 2026';
+fillRect(MARGIN, 988, SIZE - 2 * MARGIN, 1, HAIR);
+drawLabel(MARGIN, 996, sources, 2, SOFT);
+const mark = 'MAKE.FUN';
+drawLabel(EDGE - measure(mark, 2), 996, mark, 2, GOLD);
+if (MARGIN + measure(sources, 2) + 26 > EDGE - measure(mark, 2)) throw new Error('foot: the sources run into the wordmark');
 
-// ---------- PNG encoding ----------
-const raw = Buffer.alloc((W * 3 + 1) * H);
-for (let j = 0; j < H; j++) {
-  raw[j * (W * 3 + 1)] = 0; // filter: none
-  Buffer.from(px.buffer, px.byteOffset + j * W * 3, W * 3).copy(raw, j * (W * 3 + 1) + 1);
+// ---------- PNG ----------
+const stride = SIZE * 3 + 1;
+const scanlines = Buffer.alloc(stride * SIZE);
+for (let row = 0; row < SIZE; row++) {
+  scanlines[row * stride] = 0;
+  for (let byte = 0; byte < SIZE * 3; byte++) scanlines[row * stride + 1 + byte] = bitmap[row * SIZE * 3 + byte]!;
 }
 
-const CRC = (() => {
-  const t = new Int32Array(256);
-  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c; }
-  return t;
+const CRC_TABLE = (() => {
+  const table = new Int32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let value = n;
+    for (let bit = 0; bit < 8; bit++) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
+    table[n] = value;
+  }
+  return table;
 })();
+
 function crc32(buf: Buffer): number {
-  let c = -1;
-  for (let i = 0; i < buf.length; i++) c = CRC[(c ^ buf[i]!) & 0xff]! ^ (c >>> 8);
-  return (c ^ -1) >>> 0;
-}
-function chunk(type: string, data: Buffer): Buffer {
-  const len = Buffer.alloc(4); len.writeUInt32BE(data.length, 0);
-  const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
-  const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(body), 0);
-  return Buffer.concat([len, body, crc]);
+  let running = -1;
+  for (let i = 0; i < buf.length; i++) running = CRC_TABLE[(running ^ buf[i]!) & 0xff]! ^ (running >>> 8);
+  return (running ^ -1) >>> 0;
 }
 
-const ihdr = Buffer.alloc(13);
-ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(H, 4);
-ihdr[8] = 8;  // bit depth
-ihdr[9] = 2;  // colour type: truecolour RGB
-ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+function part(kind: string, payload: Buffer): Buffer {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(payload.length, 0);
+  const body = Buffer.concat([Buffer.from(kind, 'latin1'), payload]);
+  const check = Buffer.alloc(4);
+  check.writeUInt32BE(crc32(body), 0);
+  return Buffer.concat([length, body, check]);
+}
 
-// fixed level and strategy: identical input bytes always give identical output bytes
-const idat = deflateSync(raw, { level: 9, memLevel: 9 });
+const header = Buffer.alloc(13);
+header.writeUInt32BE(SIZE, 0);
+header.writeUInt32BE(SIZE, 4);
+header[8] = 8;
+header[9] = 2;
+header[10] = 0;
+header[11] = 0;
+header[12] = 0;
 
+const compressed = deflateSync(scanlines, { level: 9, memLevel: 9 });
 const png = Buffer.concat([
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-  chunk('IHDR', ihdr),
-  chunk('IDAT', idat),
-  chunk('IEND', Buffer.alloc(0)),
+  part('IHDR', header),
+  part('IDAT', compressed),
+  part('IEND', Buffer.alloc(0)),
 ]);
+if (png.length > 1024 * 1024) throw new Error(`png is ${png.length} bytes, past the 1 MiB ceiling`);
 
-if (png.length > 1024 * 1024) throw new Error(`png is ${png.length} bytes, over the 1 MiB cap`);
-
-// write the artifact: honour the harness variable, fall back to /output, then to ./out
-const candidates = [process.env.MAKEFUN_OUTPUT_DIR, '/output', './out'].filter((d): d is string => !!d);
-let written = '';
-for (const dir of candidates) {
+const targets = [process.env.MAKEFUN_OUTPUT_DIR, '/output', './out'].filter((d): d is string => Boolean(d));
+let saved = '';
+for (const dir of targets) {
   try {
     mkdirSync(dir, { recursive: true });
-    const target = join(dir, 'entry.png');
-    writeFileSync(target, png);
-    written = target;
+    saved = `${dir}/entry.png`;
+    writeFileSync(saved, png);
     break;
-  } catch { /* try the next location */ }
+  } catch { /* next location */ }
 }
-if (!written) throw new Error('could not write entry.png to any output directory');
-process.stderr.write(panelReport);
-process.stderr.write(`wrote ${written} ${png.length} bytes ${W}x${H}\n`);
+if (saved === '') throw new Error('no writable output directory');
+process.stderr.write(`${report.join('\n')}\n`);
+process.stderr.write(`wrote ${saved} ${png.length} bytes ${SIZE}x${SIZE}\n`);
